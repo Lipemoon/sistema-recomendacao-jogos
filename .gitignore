@@ -1,3 +1,4 @@
+
 # Ambiente virtual
 .venv/
 
@@ -9,12 +10,24 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
-# Dados
+# Dados brutos
 data/raw/*
+
+# Dados processados
 data/processed/*
+
+# Manter os arquivos necessários para executar a aplicação
+!data/processed/steam_interactions.csv
+!data/processed/steam_games_processed.csv
+!data/processed/comparison_results.json
 
 # Configurações locais
 .env
+.env.*
 
 # IDE
 .vscode/
+
+# Arquivos temporários
+*.log
+.DS_Store

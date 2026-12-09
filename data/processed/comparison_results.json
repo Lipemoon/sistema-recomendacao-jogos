@@ -1,0 +1,20 @@
+{
+    "evaluated_users": 9430,
+    "metrics": {
+        "Filtragem colaborativa": {
+            "Precision@10": 0.011346765641569459,
+            "Recall@10": 0.11346765641569459,
+            "NDCG@10": 0.06328955016650953
+        },
+        "Filtragem baseada em conteúdo": {
+            "Precision@10": 0.00823966065747614,
+            "Recall@10": 0.0823966065747614,
+            "NDCG@10": 0.04167463792815331
+        }
+    },
+    "catalog_coverage": {
+        "Filtragem colaborativa": 0.8126684636118598,
+        "Filtragem baseada em conteúdo": 0.2552096732698739
+    },
+    "coverage_note": "A cobertura foi obtida nas avaliações individuais de cada modelo, que podem considerar conjuntos diferentes de usuários. Por isso, não deve ser interpretada como uma comparação direta."
+}
