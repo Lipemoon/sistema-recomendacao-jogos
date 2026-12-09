@@ -1,115 +1,135 @@
+
 import pandas as pd
+
 from sklearn.metrics.pairwise import cosine_similarity
 
-def recommend_for_user(
-    interactions: pd.DataFrame,
-    user_id,
-    user_column: str = "user_id",
-    item_column: str = "game_id",
-    rating_column: str | None = None,
-    positive_threshold: float | None = None,
-    top_n: int = 10,
-) -> pd.DataFrame:
-    """
-    Recomenda jogos utilizando filtragem colaborativa item-item.
+class CollaborativeRecommender:
 
-    Se rating_column não for informado, cada interação será
-    considerada como uma interação positiva.
-    """
+    def __init__(self):
+        self.user_item_matrix = None
+        self.item_similarity = None
+        self.interactions = None
 
-    required_columns = [user_column, item_column]
+    def fit(self, interactions: pd.DataFrame):
+        required_columns = [
+            "user_id",
+            "item_id",
+            "recommend"
+        ]
 
-    if rating_column:
-        required_columns.append(rating_column)
+        missing_columns = [
+            column for column in required_columns
+            if column not in interactions.columns
+        ]
 
-    missing_columns = [
-        column for column in required_columns
-        if column not in interactions.columns
-    ]
+        if missing_columns:
+            raise ValueError(
+                f"Colunas ausentes: {', '.join(missing_columns)}"
+            )
 
-    if missing_columns:
-        raise ValueError(
-            f"Colunas ausentes: {', '.join(missing_columns)}"
+        data = interactions[required_columns].copy()
+
+        data = data.dropna(
+            subset=required_columns
         )
 
-    if top_n <= 0:
-        raise ValueError("top_n deve ser maior que zero.")
+        data["user_id"] = data["user_id"].astype(str)
+        data["item_id"] = data["item_id"].astype(str)
 
-    data = interactions[required_columns].copy()
-    data = data.dropna(subset=required_columns)
-
-    if rating_column:
-        data[rating_column] = pd.to_numeric(
-            data[rating_column],
-            errors="coerce"
-        )
-        data = data.dropna(subset=[rating_column])
-
-        if positive_threshold is not None:
-            data = data[
-                data[rating_column] >= positive_threshold
-            ]
-
-    if user_id not in data[user_column].values:
-        raise ValueError(
-            f"Usuário sem interações positivas: {user_id}"
+        data["recommend"] = (
+            data["recommend"]
+            .astype(str)
+            .str.strip()
+            .str.lower()
+            .map({
+                "true": True,
+                "false": False,
+                "1": True,
+                "0": False
+            })
         )
 
-    # Constrói a matriz usuário x jogo.
-    if rating_column:
-        user_item_matrix = data.pivot_table(
-            index=user_column,
-            columns=item_column,
-            values=rating_column,
-            aggfunc="mean",
-            fill_value=0
-        )
-    else:
-        data["_interaction"] = 1
-        user_item_matrix = data.pivot_table(
-            index=user_column,
-            columns=item_column,
+        data = data.dropna(subset=["recommend"])
+
+        self.interactions = data
+
+        positive_data = data[
+            data["recommend"] == True
+        ].copy()
+
+        positive_data["_interaction"] = 1
+
+        self.user_item_matrix = positive_data.pivot_table(
+            index="user_id",
+            columns="item_id",
             values="_interaction",
-            aggfunc="sum",
+            aggfunc="max",
             fill_value=0
         )
 
-    # Calcula a similaridade entre os jogos.
-    item_similarity = cosine_similarity(
-        user_item_matrix.T
-    )
+        self.item_similarity = cosine_similarity(
+            self.user_item_matrix.T
+        )
 
-    similarity_df = pd.DataFrame(
-        item_similarity,
-        index=user_item_matrix.columns,
-        columns=user_item_matrix.columns
-    )
+        self.item_similarity = pd.DataFrame(
+            self.item_similarity,
+            index=self.user_item_matrix.columns,
+            columns=self.user_item_matrix.columns
+        )
 
-    # Recupera as interações do usuário selecionado.
-    user_interactions = user_item_matrix.loc[user_id]
+        return self
 
-    # Calcula uma pontuação para cada jogo.
-    scores = similarity_df.dot(user_interactions)
+    def recommend(self, user_id, top_n=10):
 
-    # Remove jogos com os quais o usuário já interagiu.
-    already_interacted = user_interactions[
-        user_interactions > 0
-    ].index
+        if self.user_item_matrix is None:
+            raise RuntimeError(
+                "O modelo precisa ser treinado antes das recomendações."
+            )
 
-    scores = scores.drop(
-        labels=already_interacted,
-        errors="ignore"
-    )
+        if top_n <= 0:
+            raise ValueError("top_n deve ser maior que zero.")
 
-    recommendations = (
-        scores.sort_values(ascending=False)
-        .head(top_n)
-        .reset_index()
-    )
+        user_id = str(user_id)
 
-    recommendations.columns = [
-        item_column,
-        "score"
-    ]
+        if user_id not in self.user_item_matrix.index:
+            raise ValueError(
+                f"Usuário sem avaliações positivas: {user_id}"
+            )
 
-    return recommendations
+        user_interactions = self.user_item_matrix.loc[user_id]
+
+        if user_interactions.sum() == 0:
+            raise ValueError(
+                f"Usuário sem avaliações positivas: {user_id}"
+            )
+
+        scores = self.item_similarity.dot(
+            user_interactions
+        )
+
+        scores = scores / user_interactions.sum()
+
+        already_interacted = self.interactions.loc[
+            self.interactions["user_id"] == user_id,
+            "item_id"
+        ].unique()
+
+        scores = scores.drop(
+            labels=already_interacted,
+            errors="ignore"
+        )
+
+        scores = scores[scores > 0]
+        
+        recommendations = (
+            scores.sort_values(ascending=False)
+            .head(top_n)
+            .reset_index()
+        )
+
+        recommendations.columns = [
+            "item_id",
+            "score"
+        ]
+
+        return recommendations

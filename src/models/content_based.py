@@ -1,6 +1,9 @@
+import numpy as np
 import pandas as pd
+
+from scipy.sparse import csr_matrix
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.preprocessing import normalize
 
 class ContentBasedRecommender:
 
@@ -13,8 +16,10 @@ class ContentBasedRecommender:
         self.games = None
         self.game_matrix = None
         self.similarity_matrix = None
+        self.game_indices = {}
 
     def fit(self, games: pd.DataFrame):
+
         required_columns = [
             "id", "app_name", "genres", "tags", "specs"
         ]
@@ -31,8 +36,10 @@ class ContentBasedRecommender:
 
         self.games = games.copy()
 
-        # Remove produtos que são trilhas sonoras ou DLCs.
-        # Não exclui jogos que possuem essas características nas tags.
+        self.games["id"] = (
+            self.games["id"].astype(str)
+        )
+
         additional_content = (
             self.games["app_name"].fillna("").str.contains(
                 r"\b(?:soundtrack|ost|dlc)\b",
@@ -51,7 +58,6 @@ class ContentBasedRecommender:
             ~additional_content
         ].reset_index(drop=True)
 
-        # Características utilizadas pelo modelo.
         feature_columns = [
             "genres",
             "tags",
@@ -70,7 +76,12 @@ class ContentBasedRecommender:
                 .astype(str)
             )
 
-        # Combina as características textuais dos jogos.
+        self.games["app_name"] = (
+            self.games["app_name"]
+            .fillna("")
+            .astype(str)
+        )
+
         self.games["features"] = (
             self.games["app_name"] + " " +
             self.games["genres"] + " " +
@@ -80,64 +91,120 @@ class ContentBasedRecommender:
             self.games["publisher"]
         )
 
-        # Transforma os textos em vetores numéricos.
         self.game_matrix = self.vectorizer.fit_transform(
             self.games["features"]
         )
 
-        # Calcula a similaridade entre os jogos.
-        self.similarity_matrix = cosine_similarity(
-            self.game_matrix
-        )
+        self.game_indices = {
+            game_id: index
+            for index, game_id in enumerate(self.games["id"])
+        }
+
+        self.similarity_matrix = None
 
         return self
 
-    def recommend(self, game_id, top_n=10):
-        if self.games is None:
+    def recommend_for_history(
+        self,
+        game_ids,
+        top_n=10,
+        exclude_ids=None
+    ):
+
+        if self.game_matrix is None:
             raise RuntimeError(
                 "O modelo precisa ser treinado antes das recomendações."
             )
 
-        game_id = str(game_id)
+        if top_n <= 0:
+            raise ValueError("top_n deve ser maior que zero.")
 
-        matches = self.games.index[
-            self.games["id"].astype(str) == game_id
-        ].tolist()
-
-        if not matches:
-            raise ValueError(
-                f"Jogo não encontrado no catálogo: {game_id}"
-            )
-
-        game_index = matches[0]
-
-        similarities = list(
-            enumerate(self.similarity_matrix[game_index])
-        )
-
-        # Remove o próprio jogo da lista.
-        similarities = [
-            item for item in similarities
-            if item[0] != game_index
+        game_ids = [
+            str(game_id) for game_id in game_ids
         ]
 
-        similarities.sort(
-            key=lambda item: item[1],
-            reverse=True
+        history_indices = [
+            self.game_indices[game_id]
+            for game_id in game_ids
+            if game_id in self.game_indices
+        ]
+
+        history_indices = list(set(history_indices))
+
+        if not history_indices:
+            return pd.DataFrame(
+                columns=[
+                    "id", "app_name", "genres",
+                    "tags", "specs", "similarity"
+                ]
+            )
+
+        profile = self.game_matrix[
+            history_indices
+        ].mean(axis=0)
+
+        profile = csr_matrix(profile)
+
+        profile = normalize(profile)
+
+        scores = (
+            self.game_matrix @ profile.T
+        ).toarray().ravel()
+
+        excluded = set(game_ids)
+
+        if exclude_ids is not None:
+            excluded.update(
+                str(game_id) for game_id in exclude_ids
+            )
+
+        excluded_indices = [
+            self.game_indices[game_id]
+            for game_id in excluded
+            if game_id in self.game_indices
+        ]
+
+        scores[excluded_indices] = 0
+
+        valid_indices = np.flatnonzero(scores > 0)
+
+        if len(valid_indices) == 0:
+            return pd.DataFrame(
+                columns=[
+                    "id", "app_name", "genres",
+                    "tags", "specs", "similarity"
+                ]
+            )
+
+        limit = min(top_n, len(valid_indices))
+
+        selected = valid_indices[
+            np.argpartition(
+                scores[valid_indices],
+                -limit
+            )[-limit:]
+        ]
+
+        selected = selected[
+            np.argsort(scores[selected])[::-1]
+        ]
+
+        recommendations = self.games.iloc[
+            selected
+        ][
+            ["id", "app_name", "genres", "tags", "specs"]
+        ].copy()
+
+        recommendations["similarity"] = [
+            round(float(scores[index]), 4)
+            for index in selected
+        ]
+
+        return recommendations.reset_index(drop=True)
+
+    def recommend(self, game_id, top_n=10):
+
+        return self.recommend_for_history(
+            game_ids=[game_id],
+            top_n=top_n
         )
-
-        recommendations = []
-
-        for index, score in similarities[:top_n]:
-            game = self.games.iloc[index]
-
-            recommendations.append({
-                "id": game["id"],
-                "app_name": game["app_name"],
-                "genres": game["genres"],
-                "tags": game["tags"],
-                "specs": game["specs"],
-                "similarity": round(float(score), 4)
-            })
-
-        return pd.DataFrame(recommendations)

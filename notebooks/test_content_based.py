@@ -14,16 +14,9 @@ def main():
     model = ContentBasedRecommender()
     model.fit(games)
 
-#     selected_game = games[
-#     games["app_name"].str.contains(
-#         "Counter-Strike",
-#         case=False,
-#         na=False
-#     )
-# ].iloc[0]
     stardew = games[
-    games["app_name"].str.strip().str.casefold() == "stardew valley"
-]
+        games["app_name"].str.strip().str.casefold() == "stardew valley"
+    ]
 
     if stardew.empty:
         raise ValueError("Stardew Valley não foi encontrado no catálogo.")
@@ -78,7 +71,6 @@ def main():
         print("Categorias:", game["specs"])
         print("Similaridade:", game["similarity"])
 
-    #Investiga jogos com as mesmas características do selecionado
     same_features = games[
         (games["genres"] == selected_game["genres"]) &
         (games["tags"] == selected_game["tags"]) &

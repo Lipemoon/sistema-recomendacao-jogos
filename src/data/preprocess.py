@@ -12,7 +12,6 @@ def remove_duplicates(
         subset=subset
     ).reset_index(drop=True)
 
-
 def remove_empty_rows(
     dataframe: pd.DataFrame,
     required_columns: list[str]
@@ -69,7 +68,6 @@ def expand_reviews(df: pd.DataFrame) -> pd.DataFrame:
     if not result.empty:
         result = result[result["item_id"] != ""]
 
-        # Mantém apenas uma avaliação por usuário e jogo.
         result = result.drop_duplicates(
             subset=["user_id", "item_id"],
             keep="first"
@@ -85,15 +83,12 @@ def prepare_games(df: pd.DataFrame) -> pd.DataFrame:
 
     games = df.copy()
 
-    # Padroniza o identificador dos jogos
     games["id"] = games["id"].astype("string").str.strip()
 
-    # Define o nome do jogo
     games["app_name"] = games["app_name"].fillna(
         games["title"]
     )
 
-    # Campos que podem conter listas
     list_columns = ["genres", "tags", "specs"]
 
     for column in list_columns:
@@ -103,7 +98,6 @@ def prepare_games(df: pd.DataFrame) -> pd.DataFrame:
             else ""
         )
 
-    # Campos textuais que serão mantidos
     selected_columns = [
         "id",
         "app_name",
@@ -116,14 +110,12 @@ def prepare_games(df: pd.DataFrame) -> pd.DataFrame:
 
     games = games[selected_columns]
 
-    # Remove registros sem identificador ou nome
     games = games.dropna(subset=["id", "app_name"])
     games = games[
         (games["id"] != "") &
         (games["app_name"] != "")
     ]
 
-    # Remove jogos duplicados pelo identificador
     games = games.drop_duplicates(
         subset=["id"],
         keep="first"

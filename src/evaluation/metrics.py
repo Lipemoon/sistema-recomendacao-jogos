@@ -12,16 +12,12 @@ def precision_at_k(
 
     top_k = recommended_items[:k]
 
-    if not top_k:
-        return 0.0
-
     hits = sum(
         item in relevant_items
         for item in top_k
     )
 
-    return hits / len(top_k)
-
+    return hits / k
 
 def recall_at_k(
     recommended_items: list,
@@ -44,7 +40,6 @@ def recall_at_k(
     )
 
     return hits / len(relevant_items)
-
 
 def ndcg_at_k(
     recommended_items: list,
