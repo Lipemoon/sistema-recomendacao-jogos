@@ -2,9 +2,7 @@ from src.data.load_data import load_csv
 from src.models.content_based import ContentBasedRecommender
 from src.utils.config import DATA_PROCESSED_DIR
 
-
 def main():
-
 
     games_path = DATA_PROCESSED_DIR / "steam_games_processed.csv"
 
@@ -119,16 +117,21 @@ def main():
 
     print("Representação: matriz esparsa TF-IDF")
 
+    print("\n=== SELEÇÃO DO JOGO ===")
 
-    stardew = games[
-        games["app_name"].fillna("").str.strip().str.casefold()
-        == "stardew valley"
+    game_name = input(
+        "Digite o nome do jogo que deseja utilizar: "
+    ).strip()
+
+    selected_games = model.games[
+        model.games["app_name"].str.casefold() == game_name.casefold()
     ]
 
-    if stardew.empty:
-        raise ValueError("Stardew Valley não foi encontrado no catálogo.")
+    if selected_games.empty:
+        print("Jogo não encontrado no catálogo do modelo.")
+        return
 
-    selected_game = stardew.iloc[0]
+    selected_game = selected_games.iloc[0]
     game_id = str(selected_game["id"])
 
     print("\n=== JOGO SELECIONADO ===")
