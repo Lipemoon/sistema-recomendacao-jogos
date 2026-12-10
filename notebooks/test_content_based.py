@@ -2,131 +2,30 @@ from src.data.load_data import load_csv
 from src.models.content_based import ContentBasedRecommender
 from src.utils.config import DATA_PROCESSED_DIR
 
-def main():
-    games_path = (
-        DATA_PROCESSED_DIR / "steam_games_processed.csv"
-    )
 
-    print("Carregando catálogo...")
+def main():
+
+
+    games_path = DATA_PROCESSED_DIR / "steam_games_processed.csv"
+
+    print("=" * 55)
+    print("       FILTRAGEM BASEADA EM CONTEÚDO")
+    print("=" * 55)
+
+    print("\nCarregando catálogo...")
     games = load_csv(games_path)
 
     print("Treinando modelo...")
     model = ContentBasedRecommender()
     model.fit(games)
 
-    stardew = games[
-        games["app_name"].str.strip().str.casefold() == "stardew valley"
-    ]
+    print("\n=== INFORMAÇÕES DO CATÁLOGO ===")
 
-    if stardew.empty:
-        raise ValueError("Stardew Valley não foi encontrado no catálogo.")
+    print("Jogos no catálogo original:", len(games))
+    print("Jogos após os filtros:", len(model.games))
+    print("Jogos removidos:", len(games) - len(model.games))
 
-    selected_game = stardew.iloc[0]
-
-    print("\n=== DIAGNÓSTICO DO CATÁLOGO ===")
-
-    game_id = str(selected_game["id"])
-
-    print("ID selecionado:", repr(game_id))
-
-    print(
-    "Existe no catálogo original:",
-    (games["id"].astype(str) == game_id).any()
-    )
-
-    print(
-    "Existe no catálogo do modelo:",
-    (model.games["id"].astype(str) == game_id).any()
-)
-
-    print("\nJogo no catálogo original:")
-    print(
-    games[games["id"].astype(str) == game_id][
-        ["id", "app_name", "genres", "tags", "specs"]
-    ].to_string(index=False)
-    )
-
-    print("\nJogo no catálogo do modelo:")
-    print(
-    model.games[model.games["id"].astype(str) == game_id][
-        ["id", "app_name", "genres", "tags", "specs"]
-    ].to_string(index=False)
-    )
-
-    
-    print("\n=== JOGO SELECIONADO ===")
-    print("Nome:", selected_game["app_name"])
-    print("ID:", selected_game["id"])
-
-    recommendations = model.recommend(
-        game_id=selected_game["id"],
-        top_n=10
-    )
-
-    print("\n=== JOGOS RECOMENDADOS ===")
-    for _, game in recommendations.iterrows():
-        print("\nJogo:", game["app_name"])
-        print("Gêneros:", game["genres"])
-        print("Tags:", game["tags"])
-        print("Categorias:", game["specs"])
-        print("Similaridade:", game["similarity"])
-
-    same_features = games[
-        (games["genres"] == selected_game["genres"]) &
-        (games["tags"] == selected_game["tags"]) &
-        (games["specs"] == selected_game["specs"])
-    ]
-
-    print("\n=== INVESTIGAÇÃO DAS CARACTERÍSTICAS ===")
-    print("Jogos com os mesmos gêneros, tags e categorias:",
-          len(same_features))
-
-    print("\nExemplos:")
-    print(
-        same_features[
-            ["id", "app_name", "genres", "tags", "specs"]
-        ].head(15).to_string(index=False)
-    )
-
-    print("\nQuantidade de jogos por gênero:")
-    print(
-        games["genres"]
-        .value_counts()
-        .head(10)
-        .to_string()
-    )
-    
-    print("\n=== QUALIDADE DOS METADADOS ===")
-
-    metadata_columns = [
-        "genres",
-        "tags",
-        "specs",
-        "developer",
-        "publisher"
-    ]
-
-    for column in metadata_columns:
-        empty_count = (
-            model.games[column]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .eq("")
-            .sum()
-        )
-
-    percentage = (empty_count / len(model.games)) * 100
-
-    print(
-        f"{column}: {empty_count} registros vazios "
-        f"({percentage:.2f}%)"
-    )
-
-    print("\nTotal de jogos no catálogo original:", len(games))
-    print("Total de jogos após a filtragem:", len(model.games))
-    print("Total de jogos removidos:", len(games) - len(model.games))
-
+  
     print("\n=== INVESTIGAÇÃO DOS FILTROS ===")
 
     soundtrack_ost_dlc = games["app_name"].fillna("").astype(str).str.contains(
@@ -141,47 +40,169 @@ def main():
         regex=True
     )
 
-    print("Removidos pelo nome:", soundtrack_ost_dlc.sum())
-    print("Removidos pelas especificações:", downloadable_content.sum())
-    print("Removidos pelas duas condições:",(soundtrack_ost_dlc & downloadable_content).sum())
+    removed_by_name = soundtrack_ost_dlc.sum()
+    removed_by_specs = downloadable_content.sum()
+    removed_by_both = (soundtrack_ost_dlc & downloadable_content).sum()
+    removed_total = (soundtrack_ost_dlc | downloadable_content).sum()
 
-    print("\n=== EXEMPLOS REMOVIDOS PELAS ESPECIFICAÇÕES ===")
+    print("Removidos pelo nome:", removed_by_name)
+    print("Removidos pelas especificações:", removed_by_specs)
+    print("Atendem às duas condições:", removed_by_both)
+    print("Total de registros que atendem aos filtros:", removed_total)
 
-    removed_by_specs = games[downloadable_content]
-
-    print(removed_by_specs[["id", "app_name", "genres", "specs"]].head(30).to_string(index=False))
-
-    print("\n=== EXEMPLOS REMOVIDOS APENAS PELO NOME ===")
+    print("\nExemplos removidos apenas pelo nome:")
 
     removed_only_by_name = games[
         soundtrack_ost_dlc & ~downloadable_content
     ]
 
-    print(removed_only_by_name[["id", "app_name", "genres", "specs"]].head(30).to_string(index=False))
+    print(
+        removed_only_by_name[
+            ["id", "app_name", "genres", "specs"]
+        ].head(10).to_string(index=False)
+    )
 
-          
+    print("\nExemplos removidos pelas especificações:")
+
+    removed_by_specs_df = games[downloadable_content]
+
+    print(
+        removed_by_specs_df[
+            ["id", "app_name", "genres", "specs"]
+        ].head(10).to_string(index=False)
+    )
+
+
     print("\n=== QUALIDADE DOS METADADOS ===")
 
-    def verificar_campo(column):
+    metadata_columns = [
+        "genres",
+        "tags",
+        "specs",
+        "developer",
+        "publisher"
+    ]
+
+    for column in metadata_columns:
+
         values = (
             model.games[column]
             .fillna("")
             .astype(str)
             .str.strip()
-        ) 
+        )
+
         empty_count = values.eq("").sum()
         percentage = empty_count / len(model.games) * 100
-        print(f"{column}: {empty_count} registros vazios "f"({percentage:.2f}%)")
 
-    verificar_campo("genres")
-    verificar_campo("tags")
-    verificar_campo("specs")
-    verificar_campo("developer")
-    verificar_campo("publisher")
+        print(
+            f"{column}: {empty_count} registros vazios "
+            f"({percentage:.2f}%)"
+        )
 
-    print("\nTotal de jogos no catálogo original:", len(games))
-    print("Total de jogos após a filtragem:", len(model.games))
-    print("Total de jogos removidos:", len(games) - len(model.games))
+
+    print("\n=== PROCESSAMENTO TF-IDF ===")
+
+    print("Características utilizadas:")
+    print("Nome, gêneros, tags, especificações,")
+    print("desenvolvedora e distribuidora.")
+
+    print(
+        "Dimensões da matriz TF-IDF:",
+        model.game_matrix.shape
+    )
+
+    print(
+        "Quantidade de termos identificados:",
+        len(model.vectorizer.get_feature_names_out())
+    )
+
+    print("Representação: matriz esparsa TF-IDF")
+
+
+    stardew = games[
+        games["app_name"].fillna("").str.strip().str.casefold()
+        == "stardew valley"
+    ]
+
+    if stardew.empty:
+        raise ValueError("Stardew Valley não foi encontrado no catálogo.")
+
+    selected_game = stardew.iloc[0]
+    game_id = str(selected_game["id"])
+
+    print("\n=== JOGO SELECIONADO ===")
+
+    print("Nome:", selected_game["app_name"])
+    print("ID:", game_id)
+
+    print("\nCaracterísticas do jogo:")
+
+    print("Gêneros:", selected_game["genres"])
+    print("Tags:", selected_game["tags"])
+    print("Especificações:", selected_game["specs"])
+
+    print(
+        "\nExiste no catálogo do modelo:",
+        game_id in model.game_indices
+    )
+
+    recommendations = model.recommend(
+        game_id=game_id,
+        top_n=10
+    )
+
+    print("\n=== JOGOS RECOMENDADOS ===")
+
+    if recommendations.empty:
+        print("Nenhuma recomendação encontrada.")
+
+    else:
+        for position, (_, game) in enumerate(
+            recommendations.iterrows(), start=1
+        ):
+
+            print(f"\n{position}. {game['app_name']}")
+            print("ID:", game["id"])
+            print("Gêneros:", game["genres"])
+            print("Tags:", game["tags"])
+            print("Especificações:", game["specs"])
+            print("Similaridade:", game["similarity"])
+
+    print("\n=== INVESTIGAÇÃO DAS CARACTERÍSTICAS ===")
+
+    same_features = games[
+        (games["genres"].fillna("") == selected_game["genres"]) &
+        (games["tags"].fillna("") == selected_game["tags"]) &
+        (games["specs"].fillna("") == selected_game["specs"])
+    ]
+
+    print(
+        "Jogos com os mesmos gêneros, tags e especificações:",
+        len(same_features)
+    )
+
+    print("\nExemplos:")
+
+    print(
+        same_features[
+            ["id", "app_name", "genres", "tags", "specs"]
+        ].head(10).to_string(index=False)
+    )
+
+    print("\nQuantidade de jogos por gênero:")
+
+    print(
+        model.games["genres"]
+        .value_counts()
+        .head(10)
+        .to_string()
+    )
+
+    print("\n" + "=" * 55)
+    print("       FIM DA DEMONSTRAÇÃO")
+    print("=" * 55)
+
 
 if __name__ == "__main__":
     main()
